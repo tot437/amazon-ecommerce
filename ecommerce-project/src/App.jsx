@@ -1,4 +1,5 @@
 import { HomePage } from './pages/home/HomePage.jsx';
+import { getCartItems } from '../config/api';
 import { CheckoutPage } from './pages/checkout/CheckoutPage.jsx';
 import { OrdersPage } from './pages/orders/OrdersPage.jsx';
 import { TrackingPage } from "./pages/trackingpage/TrackingPage.jsx";
@@ -18,6 +19,33 @@ function App() {
   useEffect(() => {
     loadCart();
   }, []);
+
+
+
+
+  function useCart() {
+    const [cart, setCart] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+      let active = true;
+
+      getCartItems()
+        .then((items) => {
+          if (active) setCart(items);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }, []);
+
+    return { cart, setCart, loading };
+  }
+
 
   return (
     <Routes>
