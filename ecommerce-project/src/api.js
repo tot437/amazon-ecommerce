@@ -8,15 +8,10 @@ export const api = axios.create({
   timeout: 8000,
 });
 
-const STORAGE_KEY = 'amazon_ecommerce_cart_v1';
+const CART_KEY = 'amazon_cart_v1';
+const ORDERS_KEY = 'amazon_orders_v1';
 
-const DEFAULT_DELIVERY_OPTIONS = [
-  { id: '1', deliveryDays: 7, priceCents: 0 },
-  { id: '2', deliveryDays: 3, priceCents: 499 },
-  { id: '3', deliveryDays: 1, priceCents: 999 },
-];
-
-const DEFAULT_CART_ITEMS = [
+const DEFAULT_CART = [
   {
     productId: 'e43638ce-6aa0-4b85-b27f-e1d07eb678c6',
     quantity: 2,
@@ -28,20 +23,13 @@ const DEFAULT_CART_ITEMS = [
       image: 'images/products/athletic-cotton-socks-6-pairs.jpg',
     },
   },
-  {
-    productId: '15b6fc6f-327a-4ec4-896f-486349e85a3d',
-    quantity: 1,
-    deliveryOptionId: '2',
-    product: {
-      id: '15b6fc6f-327a-4ec4-896f-486349e85a3d',
-      name: 'Intermediate Size Basketball',
-      priceCents: 2095,
-      image: 'images/products/intermediate-composite-basketball.jpg',
-    },
-  },
 ];
 
-const ORDERS_STORAGE_KEY = 'amazon_ecommerce_orders_v1';
+const DEFAULT_DELIVERY_OPTIONS = [
+  { id: '1', deliveryDays: 7, priceCents: 0 },
+  { id: '2', deliveryDays: 3, priceCents: 499 },
+  { id: '3', deliveryDays: 1, priceCents: 999 },
+];
 
 const DEFAULT_PRODUCTS = [
   {
@@ -51,199 +39,105 @@ const DEFAULT_PRODUCTS = [
     rating: { stars: 4.5, count: 87 },
     priceCents: 1090,
   },
-  {
-    id: '15b6fc6f-327a-4ec4-896f-486349e85a3d',
-    name: 'Intermediate Size Basketball',
-    image: 'images/products/intermediate-composite-basketball.jpg',
-    rating: { stars: 4, count: 127 },
-    priceCents: 2095,
-  },
-  {
-    id: '83d4ca15-0f35-48f5-b7a3-1ea210004f2e',
-    name: 'Adults Plain Cotton T-Shirt - 2 Pack',
-    image: 'images/products/adults-plain-cotton-t-shirt-2-pack.jpg',
-    rating: { stars: 4.5, count: 56 },
-    priceCents: 799,
-  },
 ];
 
-const DEFAULT_ORDERS = [
-  {
-    id: 'order-1001',
-    orderTimeMs: Date.now() - 86400000 * 2,
-    totalCostCents: 3590,
-    status: 'Preparing',
-    products: [
-      {
-        productId: 'e43638ce-6aa0-4b85-b27f-e1d07eb678c6',
-        name: 'Black and Gray Athletic Cotton Socks - 6 Pairs',
-        image: 'images/products/athletic-cotton-socks-6-pairs.jpg',
-        quantity: 2,
-        estimatedDeliveryTimeMs: Date.now() + 86400000 * 3,
-      },
-    ],
-  },
-];
+const DEFAULT_ORDERS = [];
 
-function readOrders() {
+function readStorage(key, fallback) {
   try {
-    const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(DEFAULT_ORDERS));
-      return DEFAULT_ORDERS;
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_ORDERS;
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
   } catch {
-    return DEFAULT_ORDERS;
+    return fallback;
   }
 }
 
-export async function getProducts() {
-  if (!API_BASE_URL) return DEFAULT_PRODUCTS;
+function writeStorage(key, value) {
   try {
-    const res = await api.get('/api/products');
-    return Array.isArray(res.data) ? res.data : DEFAULT_PRODUCTS;
-  } catch {
-    return DEFAULT_PRODUCTS;
-  }
-}
-
-export async function getOrders() {
-  if (!API_BASE_URL) return readOrders();
-  try {
-    const res = await api.get('/api/orders', { params: { expand: 'products' } });
-    return Array.isArray(res.data) ? res.data : readOrders();
-  } catch {
-    return readOrders();
-  }
-}
-
-export async function updateOrderTracking(orderId, payload) {
-  const orders = readOrders().map((order) =>
-    order.id === orderId ? { ...order, ...payload } : order
-  );
-  try {
-    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // ignore storage errors
   }
+}
 
-  if (API_BASE_URL) {
-    try {
-      await api.patch(`/api/orders/${orderId}/tracking`, payload);
-    } catch {
-      // keep local state
+api.interceptors.request.use((config) => {
+  const url = config.url || '';
+  const isApiPath = url.startsWith('/api/') || url.includes('/api/');
+
+  if (isApiPath && !API_BASE_URL) {
+    config.adapter = async () => {
+      if (url.includes('/cart-items')) {
+        return { data: readStorage(CART_KEY, DEFAULT_CART), status: 200, statusText: 'OK', headers: {}, config };
+      }
+      if (url.includes('/products')) {
+        return { data: DEFAULT_PRODUCTS, status: 200, statusText: 'OK', headers: {}, config };
+      }
+      if (url.includes('/delivery-options')) {
+        return { data: DEFAULT_DELIVERY_OPTIONS, status: 200, statusText: 'OK', headers: {}, config };
+      }
+      if (url.includes('/orders')) {
+        return { data: readStorage(ORDERS_KEY, DEFAULT_ORDERS), status: 200, statusText: 'OK', headers: {}, config };
+      }
+      return { data: [], status: 200, statusText: 'OK', headers: {}, config };
+    };
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const url = error.config?.url || '';
+    if (url.includes('/cart-items')) {
+      return Promise.resolve({ data: readStorage(CART_KEY, DEFAULT_CART) });
     }
-  }
-  return orders;
-}
-
-
-function readLocalCart() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CART_ITEMS));
-      return DEFAULT_CART_ITEMS;
+    if (url.includes('/products')) {
+      return Promise.resolve({ data: DEFAULT_PRODUCTS });
     }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_CART_ITEMS;
-  } catch {
-    return DEFAULT_CART_ITEMS;
+    if (url.includes('/delivery-options')) {
+      return Promise.resolve({ data: DEFAULT_DELIVERY_OPTIONS });
+    }
+    if (url.includes('/orders')) {
+      return Promise.resolve({ data: readStorage(ORDERS_KEY, DEFAULT_ORDERS) });
+    }
+    return Promise.reject(error);
   }
-}
-
-function writeLocalCart(items) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    // تجاهل أخطاء التخزين في أوضاع التصفح المقيدة
-  }
-}
+);
 
 export async function getCartItems() {
-  if (!API_BASE_URL) {
-    return readLocalCart();
-  }
-
-  try {
-    const res = await api.get('/api/cart-items', {
-      params: { expand: 'product' },
-    });
-    if (Array.isArray(res.data)) {
-      writeLocalCart(res.data);
-      return res.data;
-    }
-    return readLocalCart();
-  } catch {
-    return readLocalCart();
-  }
+  const res = await api.get('/api/cart-items', { params: { expand: 'product' } });
+  const items = Array.isArray(res.data) ? res.data : DEFAULT_CART;
+  writeStorage(CART_KEY, items);
+  return items;
 }
 
 export async function addCartItem(productId, quantity = 1, product = null) {
-  const current = readLocalCart();
-  const existing = current.find((item) => item.productId === productId);
-
-  const nextCart = existing
-    ? current.map((item) =>
-      item.productId === productId
-        ? { ...item, quantity: item.quantity + quantity }
-        : item
-    )
-    : [
-      ...current,
-      {
-        productId,
-        quantity,
-        deliveryOptionId: '1',
-        ...(product ? { product } : {}),
-      },
-    ];
-
-  writeLocalCart(nextCart);
-
-  if (API_BASE_URL) {
-    try {
-      await api.post('/api/cart-items', { productId, quantity });
-    } catch {
-      // الاحتفاظ بالحالة المحلية عند تعذر الوصول للسيرفر
-    }
-  }
-
-  return nextCart;
+  const current = readStorage(CART_KEY, DEFAULT_CART);
+  const exists = current.some((i) => i.productId === productId);
+  const next = exists
+    ? current.map((i) => (i.productId === productId ? { ...i, quantity: i.quantity + quantity } : i))
+    : [...current, { productId, quantity, deliveryOptionId: '1', ...(product ? { product } : {}) }];
+  writeStorage(CART_KEY, next);
+  return next;
 }
 
-export async function updateCartDeliveryOption(productId, deliveryOptionId) {
-  const nextCart = readLocalCart().map((item) =>
-    item.productId === productId ? { ...item, deliveryOptionId } : item
+export async function getProducts() {
+  const res = await api.get('/api/products');
+  return Array.isArray(res.data) ? res.data : DEFAULT_PRODUCTS;
+}
+
+export async function getOrders() {
+  const res = await api.get('/api/orders', { params: { expand: 'products' } });
+  return Array.isArray(res.data) ? res.data : DEFAULT_ORDERS;
+}
+
+export async function updateOrderTracking(orderId, payload) {
+  const orders = readStorage(ORDERS_KEY, DEFAULT_ORDERS).map((o) =>
+    o.id === orderId ? { ...o, ...payload } : o
   );
-  writeLocalCart(nextCart);
-
-  if (API_BASE_URL) {
-    try {
-      await api.put(`/api/cart-items/${productId}`, { deliveryOptionId });
-    } catch {
-      // الاحتفاظ بالتحديث المحلي
-    }
-  }
-
-  return nextCart;
-}
-
-export async function removeCartItem(productId) {
-  const nextCart = readLocalCart().filter((item) => item.productId !== productId);
-  writeLocalCart(nextCart);
-
-  if (API_BASE_URL) {
-    try {
-      await api.delete(`/api/cart-items/${productId}`);
-    } catch {
-      // الاحتفاظ بالحذف المحلي
-    }
-  }
-
-  return nextCart;
+  writeStorage(ORDERS_KEY, orders);
+  return orders;
 }
 
 export { DEFAULT_DELIVERY_OPTIONS };
+
