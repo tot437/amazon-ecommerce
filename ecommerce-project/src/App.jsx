@@ -1,5 +1,5 @@
 import { HomePage } from './pages/home/HomePage.jsx';
-import { getCartItems } from "../config/api";
+import { getCartItems } from "./config/api";
 import { CheckoutPage } from './pages/checkout/CheckoutPage.jsx';
 import { OrdersPage } from './pages/orders/OrdersPage.jsx';
 import { TrackingPage } from "./pages/trackingpage/TrackingPage.jsx";
