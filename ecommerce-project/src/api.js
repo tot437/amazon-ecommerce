@@ -8,3 +8,8 @@ export const api = axios.create({
 });
 
 api.get('/api/cart-items', { params: { expand: 'product' } });
+
+fetch("https://YOUR-BACKEND-DOMAIN/api/cart-items?expand=product")
+  .then((r) => ({ status: r.status, ok: r.ok }))
+  .then(console.log)
+  .catch(console.error);
