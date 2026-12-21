@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { formatmoney } from '../../utils/mony.js';
-
-
-
-import axios from 'axios';
+import { addCartItem } from '../../api';
 
 export function Product({ product, loadCart }) {
   const [quantity, setQuantity] = useState(1);
@@ -70,11 +67,8 @@ export function Product({ product, loadCart }) {
       <button className="add-to-cart-button button-primary"
         onClick={async () => {
           try {
-            await axios.post('/api/cart-items', {
-              productId: product.id,
-              quantity
-            });
-            await loadCart?.();
+            await addCartItem(product.id, quantity, product);
+            if (loadCart) await loadCart();
           } catch (error) {
             console.error(error);
           }

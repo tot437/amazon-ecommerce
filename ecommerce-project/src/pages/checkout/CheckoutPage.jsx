@@ -3,11 +3,11 @@ import "./checkout-header.css";
 import "./CheckoutPage.css";
 import { PaymentSummary } from './PaymentSummary.jsx';
 import { OrderSummary } from './OrderSummary.jsx';
-import axios from 'axios';
+import { api, DEFAULT_DELIVERY_OPTIONS } from '../../api';
 import { useState, useEffect } from 'react';
 
 export function CheckoutPage({ cart = [], setCart, loadCart }) {
-  const [deliveryOptions, setDeliveryOptions] = useState([]);
+  const [deliveryOptions, setDeliveryOptions] = useState(DEFAULT_DELIVERY_OPTIONS);
   const [localCart, setLocalCart] = useState(cart);
 
   useEffect(() => {
@@ -17,10 +17,15 @@ export function CheckoutPage({ cart = [], setCart, loadCart }) {
   useEffect(() => {
     const fetchCheckoutData = async () => {
       try {
-        const response = await axios.get('/api/delivery-options?expand=estimatedDeliveryTime');
-        setDeliveryOptions(response.data);
+        const response = await api.get('/api/delivery-options', {
+          params: { expand: 'estimatedDeliveryTime' },
+        });
+        if (Array.isArray(response.data) && response.data.length > 0) {
+          setDeliveryOptions(response.data);
+        }
       } catch (error) {
         console.error(error);
+        setDeliveryOptions(DEFAULT_DELIVERY_OPTIONS);
       }
     };
 

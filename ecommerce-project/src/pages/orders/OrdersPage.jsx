@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
+import { getOrders } from '../../api';
 import { Header } from '../components/Header.jsx';
-import axios from 'axios';
 import dayjs from 'dayjs';
 import { formatMony } from '../../utils/mony.js';
 
@@ -11,13 +11,19 @@ export function OrdersPage({ cart }) {
   const [orders, setOrders] = useState([]);
 
   useEffect(() => {
-    axios.get('/api/orders?expand=products').then((response) => {
-      setOrders(response.data);
-      localStorage.setItem('ordersCache', JSON.stringify(response.data));
-    }).catch(() => {
-      const saved = localStorage.getItem('ordersCache');
-      if (saved) setOrders(JSON.parse(saved));
-    });
+    const fetchOrders = async () => {
+      try {
+        const data = await getOrders();
+        setOrders(data);
+        localStorage.setItem('ordersCache', JSON.stringify(data));
+      } catch (error) {
+        console.error(error);
+        const saved = localStorage.getItem('ordersCache');
+        if (saved) setOrders(JSON.parse(saved));
+      }
+    };
+
+    fetchOrders();
   }, []);
 
   return (
@@ -52,20 +58,21 @@ export function OrdersPage({ cart }) {
 
                 <div className="order-details-grid">
                   {order.products.map((orderProduct) => {
-                    const trackUrl = `/tracking?orderId=${order.id}&productId=${orderProduct.product.id}`;
+                    const productInfo = orderProduct.product || orderProduct;
+                    const trackUrl = `/tracking?orderId=${order.id}&productId=${productInfo.id}`;
 
                     return (
-                      <Fragment key={orderProduct.product.id}>
+                      <Fragment key={productInfo.id}>
                         <div className="product-image-container">
                           <img
-                            src={orderProduct.product.image}
-                            alt={orderProduct.product.name}
+                            src={productInfo.image}
+                            alt={productInfo.name}
                           />
                         </div>
 
                         <div className="product-details">
                           <div className="product-name">
-                            {orderProduct.product.name}
+                            {productInfo.name}
                           </div>
                           <div className="product-delivery-date">
                             Arriving on: {dayjs(
@@ -107,3 +114,4 @@ export function OrdersPage({ cart }) {
     </>
   );
 }
+

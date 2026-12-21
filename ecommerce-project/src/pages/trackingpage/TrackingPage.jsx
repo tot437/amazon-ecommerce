@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router";
+import { getOrders, updateOrderTracking } from '../../api';
 import { Header } from "../components/Header.jsx";
-import axios from "axios";
 
 import dayjs from 'dayjs';
 import { useState, useEffect } from 'react';
@@ -31,30 +31,41 @@ export function TrackingPage({ cart }) {
   useEffect(() => {
     const storageKey = `tracking_${orderId}_${productId}`;
 
-    axios.get('/api/orders?expand=products').then((response) => {
-      const order = response.data.find((o) => String(o.id) === String(orderId));
-      const orderProduct = order?.products.find(
-        (p) => String(p.product.id) === String(productId)
-      );
-
-      if (order && orderProduct) {
-        setTrackingData({ order, orderProduct });
-        const savedProgress = localStorage.getItem(storageKey);
-        setProgress(
-          savedProgress !== null
-            ? Number(savedProgress)
-            : getAutoProgress(order.orderTimeMs, orderProduct.estimatedDeliveryTimeMs)
+    getOrders()
+      .then((orders) => {
+        const order = orders.find((o) => String(o.id) === String(orderId));
+        const orderProduct = order?.products?.find(
+          (p) => String(p.product?.id ?? p.productId) === String(productId)
         );
-      }
-    }).catch(() => {
-      const savedItem = localStorage.getItem('selectedTrackingItem');
-      if (savedItem) {
-        const parsed = JSON.parse(savedItem);
-        setTrackingData(parsed);
-        const savedProgress = localStorage.getItem(storageKey);
-        setProgress(savedProgress !== null ? Number(savedProgress) : 50);
-      }
-    });
+
+        if (order && orderProduct) {
+          setTrackingData({ order, orderProduct });
+          const savedProgress = localStorage.getItem(storageKey);
+          setProgress(
+            savedProgress !== null
+              ? Number(savedProgress)
+              : getAutoProgress(order.orderTimeMs, orderProduct.estimatedDeliveryTimeMs)
+          );
+          return;
+        }
+
+        const savedItem = localStorage.getItem('selectedTrackingItem');
+        if (savedItem) {
+          const parsed = JSON.parse(savedItem);
+          setTrackingData(parsed);
+          const savedProgress = localStorage.getItem(storageKey);
+          setProgress(savedProgress !== null ? Number(savedProgress) : 50);
+        }
+      })
+      .catch(() => {
+        const savedItem = localStorage.getItem('selectedTrackingItem');
+        if (savedItem) {
+          const parsed = JSON.parse(savedItem);
+          setTrackingData(parsed);
+          const savedProgress = localStorage.getItem(storageKey);
+          setProgress(savedProgress !== null ? Number(savedProgress) : 50);
+        }
+      });
   }, [orderId, productId]);
 
   function handleStageChange(nextProgress, stageKey) {
@@ -62,7 +73,7 @@ export function TrackingPage({ cart }) {
     const storageKey = `tracking_${orderId}_${productId}`;
     localStorage.setItem(storageKey, String(nextProgress));
 
-    axios.patch(`/api/orders/${orderId}/tracking`, {
+    updateOrderTracking(orderId, {
       productId,
       status: stageKey,
       progress: nextProgress
@@ -149,3 +160,4 @@ export function TrackingPage({ cart }) {
     </>
   );
 }
+
