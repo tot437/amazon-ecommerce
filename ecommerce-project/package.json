@@ -7,7 +7,8 @@
     "gh-pages": "^6.3.0"
   },
   "scripts": {
+    "build": "vite build",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d . -t"
+    "deploy": "gh-pages -d dist"
   }
 }

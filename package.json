@@ -1,5 +1,12 @@
 {
+  "name": "amazon-ecommerce",
+  "version": "1.0.0",
+  "private": true,
+  "homepage": "https://tot437.github.io/amazon-ecommerce/",
   "dependencies": {
     "gh-pages": "^6.3.0"
+  },
+  "scripts": {
+    "deploy": "gh-pages -d . -t"
   }
 }
