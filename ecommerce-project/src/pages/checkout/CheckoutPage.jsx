@@ -1,13 +1,19 @@
-import { Link } from "react-router";
-import "./checkout-header.css";
-import "./CheckoutPage.css";
-import { PaymentSummary } from './PaymentSummary.jsx';
-import { OrderSummary } from './OrderSummary.jsx';
-import { api, DEFAULT_DELIVERY_OPTIONS } from '../../api';
+import { Link } from 'react-router';
 import { useState, useEffect } from 'react';
+import './checkout-header.css';
+import './CheckoutPage.css';
+import { PaymentSummary } from './paymentSummary.jsx';
+import { OrderSummary } from './orderSummary.jsx';
+import {
+  getDeliveryOptions,
+  updateCartItem,
+  DEFAULT_DELIVERY_OPTIONS,
+} from '../../api';
 
 export function CheckoutPage({ cart = [], setCart, loadCart }) {
-  const [deliveryOptions, setDeliveryOptions] = useState(DEFAULT_DELIVERY_OPTIONS);
+  const [deliveryOptions, setDeliveryOptions] = useState(
+    DEFAULT_DELIVERY_OPTIONS
+  );
   const [localCart, setLocalCart] = useState(cart);
 
   useEffect(() => {
@@ -15,27 +21,29 @@ export function CheckoutPage({ cart = [], setCart, loadCart }) {
   }, [cart]);
 
   useEffect(() => {
+    let active = true;
     const fetchCheckoutData = async () => {
       try {
-        const response = await api.get('/api/delivery-options', {
-          params: { expand: 'estimatedDeliveryTime' },
-        });
-        if (Array.isArray(response.data) && response.data.length > 0) {
-          setDeliveryOptions(response.data);
+        const data = await getDeliveryOptions();
+        if (active && Array.isArray(data) && data.length > 0) {
+          setDeliveryOptions(data);
         }
       } catch (error) {
         console.error(error);
-        setDeliveryOptions(DEFAULT_DELIVERY_OPTIONS);
+        if (active) setDeliveryOptions(DEFAULT_DELIVERY_OPTIONS);
       }
     };
 
     fetchCheckoutData();
-  }, [cart]);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentCart = setCart ? cart : localCart;
   const updateCart = setCart ? setCart : setLocalCart;
 
-  function handleDeliveryOptionChange(productId, deliveryOptionId) {
+  async function handleDeliveryOptionChange(productId, deliveryOptionId) {
     updateCart((prevCart) =>
       prevCart.map((cartItem) =>
         cartItem.productId === productId
@@ -43,6 +51,7 @@ export function CheckoutPage({ cart = [], setCart, loadCart }) {
           : cartItem
       )
     );
+    await updateCartItem(productId, { deliveryOptionId });
   }
 
   function getPaymentSummary() {
@@ -92,16 +101,27 @@ export function CheckoutPage({ cart = [], setCart, loadCart }) {
           <div className="checkout-header-left-section">
             <Link to="/">
               <img className="logo" src="images/logo.png" alt="Logo" />
-              <img className="mobile-logo" src="images/mobile-logo.png" alt="Mobile logo" />
+              <img
+                className="mobile-logo"
+                src="images/mobile-logo.png"
+                alt="Mobile logo"
+              />
             </Link>
           </div>
 
           <div className="checkout-header-middle-section">
-            Checkout (<Link className="return-to-home-link" to="/">{paymentSummary.totalItems} items</Link>)
+            Checkout (
+            <Link className="return-to-home-link" to="/">
+              {paymentSummary.totalItems} items
+            </Link>
+            )
           </div>
 
           <div className="checkout-header-right-section">
-            <img src="images/icons/checkout-lock-icon.png" alt="Secure checkout" />
+            <img
+              src="images/icons/checkout-lock-icon.png"
+              alt="Secure checkout"
+            />
           </div>
         </div>
       </div>
@@ -114,6 +134,7 @@ export function CheckoutPage({ cart = [], setCart, loadCart }) {
             cart={currentCart}
             deliveryOptions={deliveryOptions}
             onDeliveryOptionChange={handleDeliveryOptionChange}
+            updateCart={updateCart}
             loadCart={loadCart}
           />
 

@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import dayjs from 'dayjs';
-import axios from 'axios';
 import { formatMony } from '../../utils/mony.js';
-
+import { updateCartItem, removeCartItem } from '../../api';
 import { DeliveryOptions } from './deliveryOptions.jsx';
 
 function getDeliveryDateString(deliveryOption) {
@@ -17,82 +16,24 @@ function getDeliveryDateString(deliveryOption) {
   return dayjs().add(daysToAdd, 'day').format('dddd, MMMM D');
 }
 
-
-export function OrderSummary({ cart = [], deliveryOptions = [], onDeliveryOptionChange, loadCart }) {
-  const [localCart, setLocalCart] = useState(cart);
+export function OrderSummary({
+  cart = [],
+  deliveryOptions = [],
+  onDeliveryOptionChange,
+  updateCart,
+  loadCart,
+}) {
   const [editingProductId, setEditingProductId] = useState(null);
   const [quantityInput, setQuantityInput] = useState(1);
 
-  useEffect(() => {
-    setLocalCart((prevCart) => {
-      const prevProductMap = new Map(
-        prevCart.map((item) => [item.productId, item.product]).filter(([, prod]) => prod)
-      );
-
-      return cart.map((item) => ({
-        ...item,
-        product: item.product || prevProductMap.get(item.productId) || {},
-      }));
-    });
-  }, [cart]);
-
-  useEffect(() => {
-    const syncCart = async () => {
-      if (typeof loadCart === 'function') {
-        await loadCart();
-      } else {
-        const res = await axios.get('/api/cart-items');
-        if (Array.isArray(res.data)) {
-          setLocalCart((prevCart) => {
-            const prevProductMap = new Map(
-              prevCart.map((item) => [item.productId, item.product]).filter(([, prod]) => prod)
-            );
-
-            return res.data.map((item) => ({
-              ...item,
-              product: item.product || prevProductMap.get(item.productId) || {},
-            }));
-          });
-        }
-      }
-    };
-
-    const handleStorageChange = async (event) => {
-      if (event.key === 'cartUpdatedAt') {
-        await syncCart();
-      }
-    };
-
-    const handleLocalCartUpdated = async () => {
-      await syncCart();
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('cartUpdated', handleLocalCartUpdated);
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('cartUpdated', handleLocalCartUpdated);
-    };
-  }, [loadCart]);
-
-  const notifyCartUpdated = async (updatedCartSetter) => {
-    localStorage.setItem('cartUpdatedAt', Date.now().toString());
-    window.dispatchEvent(new Event('cartUpdated'));
-    if (typeof updatedCartSetter === 'function') {
-      setLocalCart(updatedCartSetter);
-    }
-    if (typeof loadCart === 'function') {
-      await loadCart();
-    }
-  };
-
   return (
-    <>
-      <div className="order-summary">
-        {deliveryOptions.length > 0 && localCart.map((cartItem) => {
+    <div className="order-summary">
+      {deliveryOptions.length > 0 &&
+        cart.map((cartItem) => {
           const selectedDeliveryOption =
             deliveryOptions.find(
-              (deliveryOption) => deliveryOption.id === cartItem.deliveryOptionId
+              (deliveryOption) =>
+                deliveryOption.id === cartItem.deliveryOptionId
             ) || deliveryOptions[0];
 
           const product = cartItem.product || {};
@@ -109,24 +50,24 @@ export function OrderSummary({ cart = [], deliveryOptions = [], onDeliveryOption
               return;
             }
 
-            await axios.put(`/api/cart-items/${cartItem.productId}`, {
+            const updated = await updateCartItem(cartItem.productId, {
               quantity: newQuantity,
             });
             setEditingProductId(null);
-            await notifyCartUpdated((prevCart) =>
-              prevCart.map((item) =>
-                item.productId === cartItem.productId
-                  ? { ...item, quantity: newQuantity }
-                  : item
-              )
-            );
+            if (typeof updateCart === 'function') {
+              updateCart(updated);
+            } else if (typeof loadCart === 'function') {
+              await loadCart();
+            }
           };
 
-          const deleateCartItems = async () => {
-            await axios.delete(`/api/cart-items/${cartItem.productId}`);
-            await notifyCartUpdated((prevCart) =>
-              prevCart.filter((item) => item.productId !== cartItem.productId)
-            );
+          const deleteCartItemHandler = async () => {
+            const updated = await removeCartItem(cartItem.productId);
+            if (typeof updateCart === 'function') {
+              updateCart(updated);
+            } else if (typeof loadCart === 'function') {
+              await loadCart();
+            }
           };
 
           return (
@@ -143,9 +84,7 @@ export function OrderSummary({ cart = [], deliveryOptions = [], onDeliveryOption
                 />
 
                 <div className="cart-item-details">
-                  <div className="product-name">
-                    {product.name}
-                  </div>
+                  <div className="product-name">{product.name}</div>
                   <div className="product-price">
                     {formatMony(product.priceCents || 0)}
                   </div>
@@ -166,16 +105,23 @@ export function OrderSummary({ cart = [], deliveryOptions = [], onDeliveryOption
                           }}
                         />
                       ) : (
-                        <span className="quantity-label">{cartItem.quantity}</span>
+                        <span className="quantity-label">
+                          {cartItem.quantity}
+                        </span>
                       )}
                     </span>
                     <span
                       className="update-quantity-link link-primary"
-                      onClick={isEditing ? saveUpdatedQuantity : startUpdateQuantity}
+                      onClick={
+                        isEditing ? saveUpdatedQuantity : startUpdateQuantity
+                      }
                     >
                       {isEditing ? 'Save' : 'Update'}
                     </span>
-                    <span className="delete-quantity-link link-primary" onClick={deleateCartItems}>
+                    <span
+                      className="delete-quantity-link link-primary"
+                      onClick={deleteCartItemHandler}
+                    >
                       Delete
                     </span>
                   </div>
@@ -186,13 +132,11 @@ export function OrderSummary({ cart = [], deliveryOptions = [], onDeliveryOption
                   selectedDeliveryOption={selectedDeliveryOption}
                   deliveryOptions={deliveryOptions}
                   onDeliveryOptionChange={onDeliveryOptionChange}
-                  loadCart={loadCart}
                 />
               </div>
             </div>
           );
         })}
-      </div>
-    </>
+    </div>
   );
 }

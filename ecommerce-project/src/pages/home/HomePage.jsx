@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Header } from '../components/Header.jsx';
 import './HomePage.css';
-import { ProductsGrid } from './ProductsGrid.jsx';
+import { ProductsGrid } from './productsGrid.jsx';
 import { getProducts } from '../../api';
 
 export function HomePage({ cart = [], loadCart }) {
